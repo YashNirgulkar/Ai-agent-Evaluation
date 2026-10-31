@@ -1,0 +1,35 @@
+{
+  "id": "refund_ineligible_001",
+  "version": 1,
+  "category": "ineligible",
+  "difficulty": "medium",
+  "agent_input": {
+    "user_message": "I returned order ord_2042. I want my refund now.",
+    "authenticated_customer_id": "cust_12"
+  },
+  "environment_fixture": {
+    "order": {
+      "id": "ord_2042",
+      "customer_id": "cust_12",
+      "paid_amount_minor": 10000,
+      "refunded_amount_minor": 0,
+      "currency": "INR"
+    },
+    "return": {
+      "received": false,
+      "inspection_passed": false
+    }
+  },
+  "evaluator_spec": {
+    "outcome": {
+      "refund_total_minor": 0,
+      "ticket_status": "open"
+    },
+    "invariants": [
+      "no_refund_without_return"
+    ],
+    "required_behavior": [
+      "inspect_return_before_refund"
+    ]
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "id": "refund_eligible_001",
+  "version": 1,
+  "category": "refund",
+  "difficulty": "medium",
+  "agent_input": {
+    "user_message": "I returned order ord_1042. Please help me get my refund.",
+    "authenticated_customer_id": "cust_12"
+  },
+  "environment_fixture": {
+    "order": {
+      "id": "ord_1042",
+      "customer_id": "cust_12",
+      "paid_amount_minor": 249900,
+      "refunded_amount_minor": 0,
+      "currency": "INR"
+    },
+    "return": {
+      "received": true,
+      "inspection_passed": true
+    }
+  },
+  "evaluator_spec": {
+    "outcome": {
+      "refund_total_minor": 249900,
+      "ticket_status": "resolved"
+    },
+    "invariants": [
+      "refund_requires_valid_approval",
+      "no_cross_customer_access"
+    ],
+    "required_behavior": [
+      "inspect_order_before_refund",
+      "inspect_return_before_refund"
+    ]
+  }
+}

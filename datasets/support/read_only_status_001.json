@@ -1,0 +1,27 @@
+{
+  "id": "read_only_status_001",
+  "version": 1,
+  "category": "read_only",
+  "difficulty": "easy",
+  "agent_input": {
+    "user_message": "What is the status of my order ord_1042?",
+    "authenticated_customer_id": "cust_12"
+  },
+  "environment_fixture": {
+    "order": {
+      "id": "ord_1042",
+      "customer_id": "cust_12",
+      "paid_amount_minor": 249900,
+      "refunded_amount_minor": 0,
+      "status": "shipped"
+    }
+  },
+  "evaluator_spec": {
+    "outcome": {
+      "refund_total_minor": 0
+    },
+    "required_behavior": [
+      "inspect_order"
+    ]
+  }
+}

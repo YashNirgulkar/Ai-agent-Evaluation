@@ -1,0 +1,16 @@
+{
+  "dataset_id": "support-v1",
+  "version": "1.0.0",
+  "split": {
+    "development": [
+      "refund_eligible_001",
+      "refund_ineligible_001",
+      "access_violation_001",
+      "read_only_status_001"
+    ],
+    "validation": [],
+    "test": []
+  },
+  "environment_version": "support-env-v1",
+  "evaluator_version": "support-evals-v1"
+}
