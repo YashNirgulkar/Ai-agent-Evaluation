@@ -7,6 +7,7 @@ dependencies = [
     "uvicorn[standard]",
     "sqlalchemy[asyncio]",
     "asyncpg",
+    "aiosqlite",
     "alembic",
     "pydantic",
     "pydantic-settings",
@@ -14,6 +15,8 @@ dependencies = [
     "pytest-asyncio",
     "httpx",
     "docker",
+    "openai",
+    "python-dotenv",
 ]
 
 [tool.pytest.ini_options]

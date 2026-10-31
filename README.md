@@ -20,6 +20,12 @@ A comprehensive system for engineering students and aspiring Forward Deployed En
 2. Run `docker compose up -d`.
 3. Follow the Phase-by-Phase implementation guide in the documentation.
 
+### Run locally without Docker
+
+Install the project dependencies, then run `python run_local.py`. The development
+runner creates a local SQLite database and starts the API at
+`http://localhost:8000`. Open `http://localhost:8000/docs` to explore the API.
+
 ## Project Structure
 - `app/`: Core application logic (API, Worker, Agents, Tools, Evaluators).
 - `datasets/`: Versioned task definitions and fixtures.

@@ -10,14 +10,14 @@ async def run_agent_loop(
     model: ModelProvider,
     gateway: ToolGateway,
     recorder: TraceRecorder,
+    tools_schemas: List[Dict[str, Any]],
     max_turns: int = 10
 ):
     for turn in range(max_turns):
         start_time = time.time()
 
-        # 1. Model Generation
-        # In a real system, 'tools' would be the JSON schemas of the gateway's tools
-        response = await model.generate(messages=messages, tools=[])
+        # 1. Model Generation - Pass the actual tool schemas now
+        response = await model.generate(messages=messages, tools=tools_schemas)
 
         duration = (time.time() - start_time) * 1000
         await recorder.record("model_request_finished", {

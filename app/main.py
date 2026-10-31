@@ -1,4 +1,5 @@
 from fastapi import FastAPI, HTTPException, Depends
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from typing import List, Optional
 import uuid
@@ -7,6 +8,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import get_db
 
 app = FastAPI(title="AI Agent Evaluation API")
+
+
+@app.get("/", include_in_schema=False)
+async def root():
+    return RedirectResponse(url="/docs")
 
 class ExperimentCreate(BaseModel):
     name: str
