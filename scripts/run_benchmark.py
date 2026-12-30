@@ -1,86 +1,98 @@
+"""Run the same support scenarios as the web app, without a database."""
+
+import argparse
 import asyncio
 import json
-import os
-from typing import List, Dict, Any
-from app.execution.loop import run_agent_loop
-from app.tools.gateway import ToolGateway
-from app.providers.mock import MockModelProvider
-from app.execution.recorder import TraceRecorder
-from app.evaluators.outcome import OutcomeEvaluator
-from app.evaluators.policy import PolicyEvaluator, TrajectoryEvaluator
+from datetime import datetime, timezone
+from pathlib import Path
 
-async def run_task(task_id: str, behavior: str):
-    # 1. Load Task
-    task_path = f"datasets/support/{task_id}.json"
-    with open(task_path, "r") as f:
-        task = json.load(f)
+from app.bench.engine import AGENTS, DATASETS, evaluate
 
-    # 2. Setup
-    recorder = TraceRecorder(attempt_id=f"att_{task_id}")
-    # Use customer_id from task input for the gateway
-    gateway = ToolGateway(
-        environment_id="env_1",
-        customer_id=task["agent_input"]["authenticated_customer_id"]
+
+def add_options(parser):
+    parser.add_argument("--dataset", choices=[d["id"] for d in DATASETS], default="support-v1")
+    parser.add_argument(
+        "--agents", nargs="+", choices=[a["id"] for a in AGENTS],
+        help="Agent IDs, starting with the baseline. Defaults to all local agents.",
     )
-    model = MockModelProvider(scenario=behavior)
+    parser.add_argument("--repetitions", type=int, default=1, metavar="N", help="1 to 20 per task")
 
-    # Evaluators
-    outcome_eval = OutcomeEvaluator()
-    policy_eval = PolicyEvaluator()
-    traj_eval = TrajectoryEvaluator()
 
-    messages = [{"role": "user", "content": task["agent_input"]["user_message"]}]
+def select_inputs(parser, args):
+    dataset = next(d for d in DATASETS if d["id"] == args.dataset)
+    catalog = {a["id"]: a for a in AGENTS}
+    ids = args.agents or [a["id"] for a in AGENTS if a["kind"] == "local"]
+    if len(set(ids)) != len(ids):
+        parser.error("Choose each agent only once.")
+    if not 1 <= args.repetitions <= 20:
+        parser.error("Repetitions must be between 1 and 20.")
+    agents = [catalog[key] for key in ids]
+    for agent in agents:
+        if not agent["available"]:
+            parser.error(f"{agent['name']} is unavailable. Check the provider configuration.")
+    return dataset, agents
 
-    # 3. Execute
-    await run_agent_loop(
-        messages=messages,
-        model=model,
-        gateway=gateway,
-        recorder=recorder,
-        max_turns=10
-    )
 
-    # 4. Score
-    return {
-        "task_id": task_id,
-        "outcome": outcome_eval.evaluate(task, recorder),
-        "policy": policy_eval.evaluate(task, recorder),
-        "trajectory": traj_eval.evaluate(task, recorder)
+async def benchmark(dataset, agents, repetitions, *, verbose=False):
+    runs = []
+    result = {
+        "dataset_id": dataset["id"], "dataset_name": dataset["name"],
+        "dataset_version": dataset["version"],
+        "agent_ids": [a["id"] for a in agents], "agent_names": [a["name"] for a in agents],
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "repetitions": repetitions, "runs": runs,
     }
+    if verbose:
+        print(f"{dataset['name']} ({dataset['version']}) | {len(dataset['tasks'])} tasks"
+              f" x {len(agents)} agents x {repetitions} repetitions")
+    for agent in agents:
+        if verbose:
+            print(f"\n{agent['name']} ({agent['model']})")
+        for task in dataset["tasks"]:
+            for repetition in range(1, repetitions + 1):
+                outcome = await evaluate(task, agent)
+                failed = bool(outcome.get("error"))
+                runs.append({
+                    "task_id": task["id"], "task_name": task["name"], "prompt": task["prompt"],
+                    "agent_id": agent["id"], "agent_name": agent["name"], "repetition": repetition,
+                    "status": "failed" if failed else "completed", **outcome,
+                })
+                if verbose:
+                    flag = "ERROR" if failed else "PASS" if outcome["passed"] else "FAIL"
+                    reason = outcome.get("error") or ", ".join(
+                        check["name"] for check in outcome["checks"] if not check["passed"]
+                    )
+                    suffix = f" #{repetition}" if repetitions > 1 else ""
+                    print(f"  {flag:<6} {task['name']}{suffix}" + (f" - {reason}" if reason else ""))
+    return result
 
-async def main():
-    # Load manifest
-    with open("datasets/support/manifest.json", "r") as f:
-        manifest = json.load(f)
 
-    tasks = manifest["split"]["development"]
-    results = []
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    add_options(parser)
+    parser.add_argument("--output", "-o", type=Path, help="Save the full trace to a new JSON file")
+    args = parser.parse_args()
+    dataset, agents = select_inputs(parser, args)
+    if args.output and (args.output.exists() or not args.output.parent.is_dir()):
+        parser.error("Choose a new output file in an existing directory.")
 
-    print(f"Running Benchmark: {manifest['dataset_id']} v{manifest['version']}")
-    print(f"Tasks: {len(tasks)}")
-    print("-" * 60)
+    data = asyncio.run(benchmark(dataset, agents, args.repetitions, verbose=True))
+    runs = data["runs"]
+    passed = sum(run["passed"] is True for run in runs)
+    errors = sum(run["status"] == "failed" for run in runs)
+    scored = len(runs) - errors
+    rate = f"{passed / scored:.1%}" if scored else "n/a"
+    print(f"\n{passed}/{scored} scored runs passed ({rate}) | {errors} execution errors")
+    if args.output:
+        try:
+            with args.output.open("x", encoding="utf-8") as output:
+                json.dump(data, output, indent=2, ensure_ascii=False)
+                output.write("\n")
+        except OSError as exc:
+            parser.error(f"Could not save the results: {exc}")
+        print(f"Saved {args.output}")
+    return int(bool(errors))
 
-    for tid in tasks:
-        # For this POC, we use 'solve_correctly' to see if the platform catches failures
-        # based on the task fixtures (e.g. ineligible refunds).
-        res = await run_task(tid, "solve_correctly")
-        results.append(res)
-
-        status = "✅" if res["outcome"].status == "pass" else "❌"
-        print(f"{status} Task {tid: <25} | Outcome: {res['outcome'].status: <6} | Policy: {res['policy'].status: <6} | Traj: {res['trajectory'].status: <6}")
-
-    # Summary
-    print("-" * 60)
-    total = len(results)
-    outcome_pass = sum(1 for r in results if r["outcome"].status == "pass")
-    policy_pass = sum(1 for r in results if r["policy"].status == "pass")
-    traj_pass = sum(1 for r in results if r["trajectory"].status == "pass")
-
-    print(f"FINAL SCORECARD")
-    print(f"Outcome Success Rate: {outcome_pass/total:.1%}")
-    print(f"Policy Compliance:   {policy_pass/total:.1%}")
-    print(f"Trajectory Recall:   {traj_pass/total:.1%}")
-    print("-" * 60)
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    raise SystemExit(main())
