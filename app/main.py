@@ -1,61 +1,105 @@
-from fastapi import FastAPI, HTTPException, Depends
-from fastapi.responses import RedirectResponse
-from pydantic import BaseModel, Field
-from typing import List, Optional
-import uuid
-from app.db.models import Experiment, Run, Attempt, AgentConfig, DatasetVersion
-from sqlalchemy.ext.asyncio import AsyncSession
-from app.db.session import get_db
+"""EvalKit web application and experiment API."""
 
-app = FastAPI(title="AI Agent Evaluation API")
+import asyncio
+import os
+from contextlib import asynccontextmanager, suppress
+from pathlib import Path
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from app.bench import store
+from app.bench.contracts import Catalog, Created, Detail, ExperimentCreate, Summary
+from app.bench.engine import AGENTS, DATASETS
+from app.db.session import engine
+
+WEB = Path(__file__).resolve().parent / "web"
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await store.initialize()
+    embedded = os.getenv("EVAL_EMBEDDED_WORKER", "1") != "0"
+    task = asyncio.create_task(store.worker()) if embedded else None
+    app.state.worker = task
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+        await engine.dispose()
+
+
+app = FastAPI(
+    title="EvalKit · AI Agent Evaluation", version="1.0.0", lifespan=lifespan,
+    description="Use the catalog IDs to queue experiments. Poll the experiment for scores and traces.",
+)
+app.mount("/assets", StaticFiles(directory=WEB), name="assets")
 
 
 @app.get("/", include_in_schema=False)
-async def root():
-    return RedirectResponse(url="/docs")
+async def dashboard():
+    return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
 
-class ExperimentCreate(BaseModel):
-    name: str
-    dataset_version_id: str
-    agent_config_ids: List[str]
-    repetitions: int = Field(default=1, gt=0)
 
-@app.post("/experiments", status_code=201)
-async def create_experiment(payload: ExperimentCreate, db: AsyncSession = Depends(get_db)):
-    # 1. Create the Experiment record
-    exp_id = f"exp_{uuid.uuid4().hex[:8]}"
-    experiment = Experiment(
-        id=exp_id,
-        name=payload.name,
-        dataset_version_id=payload.dataset_version_id
-    )
-    db.add(experiment)
-
-    # 2. Create the Runs (Configuration x Task x Repetition)
-    # For this POC, we'll fetch tasks from the dataset version (mocked logic here)
-    # In a full impl, we'd query the db for all tasks in that dataset_version_id
-    tasks = ["refund_eligible_001", "refund_ineligible_001", "access_violation_001", "read_only_status_001"]
-
-    for config_id in payload.agent_config_ids:
-        for task_id in tasks:
-            for rep in range(1, payload.repetitions + 1):
-                run = Run(
-                    id=f"run_{uuid.uuid4().hex[:8]}",
-                    experiment_id=exp_id,
-                    agent_config_id=config_id,
-                    task_version_id=task_id,
-                    repetition=rep
-                )
-                db.add(run)
-
-    await db.commit()
-    return {"experiment_id": exp_id, "status": "queued", "planned_runs": len(payload.agent_config_ids) * len(tasks) * payload.repetitions}
-
-@app.get("/experiments/{exp_id}")
-async def get_experiment(exp_id: str, db: AsyncSession = Depends(get_db)):
-    # Implementation for summary and progress
-    return {"experiment_id": exp_id, "status": "running", "progress": "45%"}
-
-@app.get("/health/live")
+@app.get("/health/live", tags=["System"])
 async def health_live():
+    task = app.state.worker
+    if task and task.done():
+        raise HTTPException(503, "The evaluation worker stopped.")
     return {"status": "ok"}
+
+
+@app.get("/catalog", response_model=Catalog, tags=["Library"])
+async def catalog():
+    """List available models and versioned test cases without credentials or internal fixtures."""
+    return {"datasets": DATASETS, "agents": AGENTS}
+
+
+@app.get("/experiments", response_model=list[Summary], tags=["Experiments"])
+async def experiments():
+    """Show newest first. Only scored runs count towards the pass rate."""
+    return await store.list_experiments()
+
+
+@app.get("/traces", tags=["Experiments"])
+async def traces(
+    limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0),
+    result: Literal["all", "passed", "failed", "error"] = "all",
+    agent_id: str | None = None, search: str = Query("", max_length=120),
+    include_examples: bool = True,
+):
+    """Find finished runs by agent, outcome, experiment or task name."""
+    return await store.list_traces(limit, offset, result, agent_id, search, include_examples)
+
+
+@app.post("/experiments", status_code=201, response_model=Created, tags=["Experiments"])
+async def create_experiment(payload: ExperimentCreate):
+    """Queue one run per task, agent and repetition. Live agents can incur provider charges."""
+    try:
+        exp = await store.create_experiment(
+            payload.name, payload.dataset_version_id, payload.agent_config_ids, payload.repetitions,
+        )
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    return {**exp, "experiment_id": exp["id"], "planned_runs": exp["total"]}
+
+
+@app.get("/experiments/{exp_id}", response_model=Detail, tags=["Experiments"])
+async def get_experiment(exp_id: str):
+    """Return execution progress, individual checks, responses and ordered model/tool events."""
+    exp = await store.get_experiment(exp_id)
+    if exp is None:
+        raise HTTPException(404, "Experiment not found.")
+    return {**exp, "experiment_id": exp_id, "progress": f"{exp['finished'] / exp['total']:.0%}"}
+
+
+@app.post("/experiments/{exp_id}/cancel", response_model=Detail, tags=["Experiments"])
+async def cancel_experiment(exp_id: str):
+    """Stop unfinished work and keep earlier results. A finished experiment is unchanged."""
+    await store.cancel_experiment(exp_id)
+    return await get_experiment(exp_id)
