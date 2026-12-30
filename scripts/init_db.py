@@ -1,14 +1,18 @@
-from app.db.models import Base
-from app.db.session import engine
+"""Create the application tables and seed a fresh workspace once."""
+
 import asyncio
 
+from app.bench.store import initialize
+from app.db.session import engine
+
+
 async def init_db():
-    print("Initializing database...")
-    async with engine.begin() as conn:
-        # In a real project, we use Alembic. For this POC, we'll use Base.metadata.create_all
-        # Note: create_all is synchronous in SQLAlchemy usually, but we use a wrapper or run_sync
-        await conn.run_sync(Base.metadata.create_all)
-    print("Database schema created.")
+    try:
+        await initialize()
+        print("Workspace ready.")
+    finally:
+        await engine.dispose()
+
 
 if __name__ == "__main__":
     asyncio.run(init_db())
