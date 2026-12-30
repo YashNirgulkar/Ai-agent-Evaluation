@@ -1,6 +1,7 @@
 {
   "dataset_id": "support-v1",
-  "version": "1.0.0",
+  "version": "1.1.0",
+  "additional_case_files": ["extended_cases.json"],
   "split": {
     "development": [
       "refund_eligible_001",

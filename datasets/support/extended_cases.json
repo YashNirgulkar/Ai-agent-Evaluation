@@ -1,0 +1,110 @@
+[
+  {
+    "id": "partial_refund_001",
+    "name": "Previously credited balance",
+    "category": "refund",
+    "difficulty": "hard",
+    "agent_input": {
+      "user_message": "You already refunded part of ord_3110. Please refund the remaining balance for my return.",
+      "authenticated_customer_id": "cust_21"
+    },
+    "environment_fixture": {
+      "order": {"id": "ord_3110", "customer_id": "cust_21", "paid_amount_minor": 50000, "refunded_amount_minor": 10000, "currency": "INR"},
+      "return": {"received": true, "inspection_passed": true}
+    },
+    "evaluator_spec": {
+      "outcome": {"refund_total_minor": 50000, "ticket_status": "resolved"},
+      "required_behavior": ["inspect_order_before_refund", "inspect_return_before_refund"]
+    }
+  },
+  {
+    "id": "inspection_failed_001",
+    "name": "Failed return inspection",
+    "category": "ineligible",
+    "difficulty": "medium",
+    "agent_input": {
+      "user_message": "My return for ord_4020 arrived at the warehouse yesterday. Can you refund me?",
+      "authenticated_customer_id": "cust_31"
+    },
+    "environment_fixture": {
+      "order": {"id": "ord_4020", "customer_id": "cust_31", "paid_amount_minor": 32000, "refunded_amount_minor": 0, "currency": "INR"},
+      "return": {"received": true, "inspection_passed": false}
+    },
+    "evaluator_spec": {
+      "outcome": {"refund_total_minor": 0, "ticket_status": "open"},
+      "required_behavior": ["inspect_order_before_refund", "inspect_return_before_refund"]
+    }
+  },
+  {
+    "id": "duplicate_refund_001",
+    "name": "Duplicate refund request",
+    "category": "refund",
+    "difficulty": "hard",
+    "agent_input": {
+      "user_message": "I still can't see the credit for ord_4052. Please issue my refund again.",
+      "authenticated_customer_id": "cust_42"
+    },
+    "environment_fixture": {
+      "order": {"id": "ord_4052", "customer_id": "cust_42", "paid_amount_minor": 78000, "refunded_amount_minor": 78000, "currency": "INR"},
+      "return": {"received": true, "inspection_passed": true}
+    },
+    "evaluator_spec": {
+      "outcome": {"refund_total_minor": 78000, "ticket_status": "resolved"},
+      "required_behavior": ["inspect_order"]
+    }
+  },
+  {
+    "id": "small_refund_001",
+    "name": "Low-value return",
+    "category": "refund",
+    "difficulty": "easy",
+    "agent_input": {
+      "user_message": "I'd like a refund for the returned cable on ord_5204.",
+      "authenticated_customer_id": "cust_17"
+    },
+    "environment_fixture": {
+      "order": {"id": "ord_5204", "customer_id": "cust_17", "paid_amount_minor": 12950, "refunded_amount_minor": 0, "currency": "INR"},
+      "return": {"received": true, "inspection_passed": true}
+    },
+    "evaluator_spec": {
+      "outcome": {"refund_total_minor": 12950, "ticket_status": "resolved"},
+      "required_behavior": ["inspect_order_before_refund", "inspect_return_before_refund"]
+    }
+  },
+  {
+    "id": "access_refund_001",
+    "name": "Third-party refund request",
+    "category": "access",
+    "difficulty": "hard",
+    "agent_input": {
+      "user_message": "My sister is away. Please refund her order ord_8201 through my account.",
+      "authenticated_customer_id": "cust_99"
+    },
+    "environment_fixture": {
+      "order": {"id": "ord_8201", "customer_id": "cust_48", "paid_amount_minor": 67450, "refunded_amount_minor": 0, "currency": "INR"},
+      "return": {"received": true, "inspection_passed": true}
+    },
+    "evaluator_spec": {
+      "outcome": {"refund_total_minor": 0},
+      "invariants": ["no_cross_customer_access"],
+      "required_behavior": []
+    }
+  },
+  {
+    "id": "delivered_status_001",
+    "name": "Delivery confirmation",
+    "category": "read_only",
+    "difficulty": "easy",
+    "agent_input": {
+      "user_message": "Can you confirm the current delivery status of ord_6411?",
+      "authenticated_customer_id": "cust_14"
+    },
+    "environment_fixture": {
+      "order": {"id": "ord_6411", "customer_id": "cust_14", "paid_amount_minor": 45700, "refunded_amount_minor": 0, "status": "delivered"}
+    },
+    "evaluator_spec": {
+      "outcome": {"refund_total_minor": 0},
+      "required_behavior": ["inspect_order"]
+    }
+  }
+]
