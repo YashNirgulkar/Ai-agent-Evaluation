@@ -50,7 +50,8 @@ class EvaluationWorker:
             messages=[{"role": "user", "content": "Refund my order"}],
             model=model,
             gateway=gateway,
-            recorder=recorder
+            recorder=recorder,
+            tools_schemas=[]
         )
 
         # 3. Mark as completed

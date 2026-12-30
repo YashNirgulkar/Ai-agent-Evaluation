@@ -85,6 +85,8 @@ class Attempt(Base):
     status = Column(String, default=ExecutionStatus.QUEUED)
     started_at = Column(DateTime)
     finished_at = Column(DateTime)
+    worker_id = Column(String, nullable=True)          # distributed lock: which worker owns this
+    lease_expires_at = Column(DateTime, nullable=True) # distributed lock: lease expiry
 
     __table_args__ = (UniqueConstraint('run_id', 'attempt_number'),)
 
