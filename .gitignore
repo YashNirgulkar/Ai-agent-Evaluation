@@ -4,6 +4,11 @@ venv/
 __pycache__/
 *.py[cod]
 *.db
+*.db-*
+*.egg-info/
+build/
+dist/
+results.json
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
