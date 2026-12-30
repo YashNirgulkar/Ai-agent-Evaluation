@@ -1,23 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "agent-evaluation-platform"
-version = "0.1.0"
+version = "1.0.0"
+requires-python = ">=3.11"
 description = "A platform for repeatable experiments against AI agents, verifying behavior and comparing configurations."
 dependencies = [
-    "fastapi",
+    "fastapi>=0.110",
     "uvicorn[standard]",
-    "sqlalchemy[asyncio]",
+    "sqlalchemy[asyncio]>=2.0",
     "asyncpg",
     "aiosqlite",
-    "alembic",
-    "pydantic",
-    "pydantic-settings",
-    "pytest",
-    "pytest-asyncio",
-    "httpx",
-    "docker",
-    "openai",
+    "pydantic>=2",
+    "openai>=1.40",
     "python-dotenv",
 ]
+
+[project.optional-dependencies]
+legacy = ["pandas", "alembic", "pydantic-settings", "docker"]
+dev = ["pytest", "pytest-asyncio", "httpx"]
+
+[tool.setuptools.packages.find]
+include = ["app", "app.*", "scripts", "datasets.support"]
+exclude = ["app.web*", "*.__pycache__"]
+
+[tool.setuptools.package-data]
+app = ["web/*.html", "web/*.js", "web/*.css", "web/*.svg", "web/LICENSE", "web/files/*.woff2"]
+"datasets.support" = ["*.json"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
